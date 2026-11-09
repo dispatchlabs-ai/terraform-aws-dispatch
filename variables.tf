@@ -61,30 +61,10 @@ variable "worker_image" {
     error_message = "Use an immutable worker registry digest."
   }
 }
-variable "worker_package_installation" {
-  description = "Opt in to trusted root workers with writable disposable root and ordinary container capabilities. Controllers remain hardened."
-  type        = bool
-  default     = false
-}
 variable "worker_cpu" {
   description = "Fargate CPU units for new conversation workers. Select an AWS-supported CPU/memory combination; controllers retain their separate baseline."
   type        = string
   default     = "512"
-}
-variable "worker_warm_spare" {
-  description = "Keep one unassigned Fargate worker ready and replenish it after assignment. Requires warm-spare-capable Dispatch images; adds one running worker's cost. Drain suspends the spare."
-  type        = bool
-  default     = false
-}
-
-variable "worker_idle_timeout_seconds" {
-  description = "Conversation-worker inactivity timeout in compatible Dispatch backends. Null uses that image version's application default; zero disables new automatic retirements. Does not stop the warm spare or controllers."
-  type        = number
-  default     = null
-  validation {
-    condition     = var.worker_idle_timeout_seconds == null ? true : var.worker_idle_timeout_seconds >= 0 && var.worker_idle_timeout_seconds <= 9007199254740 && floor(var.worker_idle_timeout_seconds) == var.worker_idle_timeout_seconds
-    error_message = "Use null or a nonnegative whole number of seconds representable as safe integer milliseconds."
-  }
 }
 variable "worker_memory" {
   description = "Fargate memory in MiB for new conversation workers, paired with worker_cpu."
@@ -104,7 +84,7 @@ variable "secret_kms_key_arns" {
   default = []
 }
 variable "desired_count" {
-  description = "Explicit activation after bootstrap and owner checks; never more than one backend/launcher."
+  description = "Explicit activation after bootstrap and owner checks; never more than one central service owner."
   type        = number
   default     = 0
   validation {
@@ -125,51 +105,20 @@ variable "client_cidrs" {
   default = []
 }
 variable "backend_health_check_path" {
-  description = "ALB process-liveness path. Use /internal/health with a supporting image; it must remain healthy during intentional drain. Public /internal access stays blocked."
+  description = "Secret-free Web readiness path."
   type        = string
-  default     = "/internal/health"
+  default     = "/health"
   validation {
     condition     = startswith(var.backend_health_check_path, "/")
     error_message = "Health check path must start with /."
   }
 }
-
-variable "service_desired_counts" {
-  description = "Optional per-controller zero/one overrides for ordered maintenance: stop backend and confirm termination before stopping launcher."
-  type        = map(number)
-  default     = {}
-  validation {
-    condition     = alltrue([for role, count in var.service_desired_counts : contains(["backend", "launcher"], role) && contains([0, 1], count)])
-    error_message = "Only backend/launcher zero-or-one overrides are supported."
-  }
-}
-
-variable "service_deployment_mode" {
-  description = "Controllers default to readiness-gated rolling (100/200). Stop-first is an explicit maintenance choice, not a zero-downtime deployment."
-  type        = map(string)
-  default     = { backend = "rolling", launcher = "rolling" }
-  validation {
-    condition     = alltrue([for role, mode in var.service_deployment_mode : contains(["backend", "launcher"], role) && contains(["stop-first", "rolling"], mode)])
-    error_message = "Select stop-first or rolling for backend and/or launcher only."
-  }
-}
-
-variable "launcher_internal_alb" {
-  description = "Use a private launcher ALB for managed request withdrawal/draining. Requires a readiness-capable image; migrate callers before enabling rolling."
-  type        = bool
-  default     = true
-}
-
 variable "backend_callback_certificate_arn" {
-  description = "Optional ACM certificate for callbacks.<name>.internal on the private ALB. Requires launcher_internal_alb and a readiness-capable backend. The certificate must match backend_callback_hostname and chain to the workers' configured CA bundle."
+  description = "Optional ACM certificate for callbacks.<name>.internal on the private ALB. Requires the backend ALB. The certificate must match backend_callback_hostname and chain to the workers' configured CA bundle."
   type        = string
   default     = null
-  validation {
-    condition     = var.backend_callback_certificate_arn == null || var.launcher_internal_alb
-    error_message = "Backend callback ingress reuses the private ALB; enable launcher_internal_alb."
-  }
-}
 
+}
 variable "deregistration_delay_seconds" {
   description = "ALB request-drain allowance. Short values permit interrupted requests; they do not bypass controller ownership."
   type        = number

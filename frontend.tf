@@ -167,7 +167,7 @@ resource "aws_cloudfront_distribution" "frontend" {
     compress               = true
   }
   dynamic "ordered_cache_behavior" {
-    for_each = ["/api", "/api/*"]
+    for_each = ["/api", "/api/*", "/openapi.yaml"]
     content {
       path_pattern             = ordered_cache_behavior.value
       target_origin_id         = "api"
@@ -193,11 +193,11 @@ resource "aws_cloudfront_distribution" "frontend" {
   }
   lifecycle {
     precondition {
-      condition     = var.internal_alb && var.launcher_internal_alb
+      condition     = var.internal_alb
       error_message = "Managed CloudFront requires private backend and launcher ALBs."
     }
     precondition {
-      condition     = var.application == null ? true : var.application.origin == "https://${var.domain.name}" && var.application.callback_ca_pem != null
+      condition     = var.application == null ? true : var.application.origin == "https://${var.domain.name}"
       error_message = "Managed domain requires matching application HTTPS origin and explicit public ACM callback CA trust."
     }
   }

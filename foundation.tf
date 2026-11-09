@@ -127,7 +127,7 @@ resource "aws_security_group" "database" {
   tags        = local.tags
 }
 resource "aws_cloudwatch_log_group" "this" {
-  for_each          = toset(["backend", "launcher", "worker", "bootstrap"])
+  for_each          = toset(["backend", "worker"])
   name              = "/dispatch/${var.name}/${each.key}"
   retention_in_days = var.log_retention_days
   tags              = local.tags

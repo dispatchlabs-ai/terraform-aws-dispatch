@@ -1,131 +1,95 @@
 # Dispatch on AWS
 
-A standalone Terraform/OpenTofu module for Dispatch's PostgreSQL-backed backend,
-launcher and per-conversation ECS Fargate workers. It creates a dedicated VPC,
-private PostgreSQL, S3 artifacts, ECS clusters, task definitions, scoped
-IAM/security groups and HTTPS ingress. The baseline extension adds Aurora
-Serverless v2 (with a small-RDS alternative), managed ACM/Route 53, a CloudFront
-SPA/API entry point and sampled application tracing. Terraform registers the worker definition;
-Dispatch's launcher creates and retires conversation tasks. The low-idle profile
-avoids permanent NAT and shares private managed ingress. Compatible Dispatch images also
-retire inactive conversation workers automatically; the application owns that
-lifecycle. `worker_idle_timeout_seconds` optionally overrides its timeout without
-stopping controllers or the warm spare. Omit this input when using older images.
+Terraform/OpenTofu infrastructure for the replacement **Web**, shared central
+PostgreSQL service and outbound-connected native workers. Reuses the existing
+VPC, protected RDS/Aurora, ECR, ECS, HTTPS/CloudFront, static delivery and S3 module.
+Breaking unreleased contract: old company/project/auth stores, launcher,
+controller handover, enrollment/operator jobs and tracing adapters are retired.
+No old image compatibility or automatic data migration.
 
-**Status:** module **v0.2.0** is an early-stage source release. Use the pinned Git
-source below until its Terraform Registry indexing is confirmed. Version **0.1.0**
-is already available in the
-[public Terraform Registry](https://registry.terraform.io/modules/dispatchlabs-ai/dispatch/aws/0.1.0).
-Live AWS qualification remains pending. This repository is public. Dispatch
-[0.2.0 archives](https://github.com/dispatchlabs-ai/dispatch/releases/tag/v0.2.0)
-are available; [import them into ECR without rebuilding](docs/releases.md#import-020-archives-into-ecr).
-Public container registry images, OpenTofu registry registration and an independently
-qualified fresh-account installation remain pending. Do not use sample identities
-or fabricated image digests to activate tasks.
+## Preparation
 
-Licensed under [MIT](LICENSE).
+Start with [examples/complete](examples/complete) for foundation-only planning.
+You supply both regional `aws` and `aws.edge` (`us-east-1`) provider configurations,
+state backend, two AZs, network CIDR, domain/zone or certificate, immutable image
+digests and a reviewed application release. Nothing is deployed by source checks.
 
-## Start here
+`image` selects the Web/service image; optional `worker_image` selects the worker
+release. Both must carry Dispatch's new binaries plus the **consumer's** authored
+definitions, trusted authorization module and model/host bindings. Defaults keep
+`desired_count=0`; workers are registered but never automatically scheduled or
+replaced. There is no second execution coordinator/launcher. For replaceable EC2
+runs use Dispatch Fleet in its existing owning infrastructure, not a parallel ECS
+scheduler. Do not point this breaking module at an existing installation without
+a separately reviewed resource/data transition.
 
-- [Architecture explained and AWS diagram](docs/architecture.md)
-- [Complete caller example](examples/complete/README.md)
-- [Installation and activation](docs/installation.md)
-- [Security and retention](docs/operations.md)
-- [Monthly AWS cost estimate](releases/cost-estimate.md)
-- [Changelog](CHANGELOG.md) and [release and acceptance contract](docs/releases.md)
+## Application input
 
-You supply the AWS provider/region and restricted state backend, final HTTPS
-domain/Route 53 zone, regional AWS and `aws.edge` (`us-east-1`) providers, trusted
-CA material, secret **ARN references**, and compatible controller/worker image
-digests plus a verified SPA release bundle. The module renders internal service/store and
-bootstrap configuration. No application checkout, Nix build or customer-specific
-runbook should be needed by a release consumer.
+`application` is null for foundation only; otherwise it contains:
 
-Compatible images support optional `application.github` with `broker_origin`,
-`token_secret_arn`, and `manager_user_ids`. The origin must use HTTPS; the user IDs
-are authenticated Dispatch identities allowed to manage company connections.
-ECS supplies the broker credential only to the backend. The external credential
-service independently authorizes its client installations and retains App keys;
-workers receive only repository-scoped tokens. Project repository/grant changes
-use Dispatch's UI and do not require Terraform. Omit this input for older images
-or installations without GitHub access. See the application-owned
-[GitHub access contract](https://github.com/dispatchlabs-ai/dispatch/blob/main/packages/web/docs/github-integration.md).
+- `origin`: exact HTTPS browser origin.
+- `database_url_secret_arn`, `database_ca_pem`: private service URL reference and
+  public verified CA; SQL credentials reach **only backend**. Provision a dedicated
+  application database/user separately; the removed seven-database initializer
+  is not run. First write installs the shared native schema.
+- `central_config`: Backend's `CentralConfig`, including `runs` with native work
+  scope, authorized agents and token file `/tmp/dispatch-bootstrap/worker-token`.
+  Module overrides database file paths and worker bind `0.0.0.0:4321`.
+- `auth_module`: absolute module in the immutable image exporting async
+  `authorize(request)`. It must verify actual session/credential and authorize all
+  configured runs; no fake login/per-user-grants product is supplied.
+- `auth_secret_arns`: optional filename → Secrets Manager ARN for that adapter;
+  values are materialized privately under `/tmp/dispatch-bootstrap`.
+- `worker_config`: Workers' configuration with `run`, `names`, definitions and
+  host model settings; module sets outbound HTTPS service URL, scoped token path,
+  persistent `stateRoot=/data/native` and `host.cwd=/data/workspace`.
+- `worker_token_secret_arn`: at least 32 random characters scoped to this run.
 
-Pin the module to an immutable release or full commit. For Terraform, the latest
-confirmed published registry version is shown below; use `version = "0.2.0"` only
-after confirming it is indexed, or use the Git source for the new features:
+Only **references and public configuration** enter Terraform. Never put secret
+values, connection strings, credentials or private operational data in inputs.
+`dispatch-bootstrap backend|worker` materializes 0600 files then execs the matching
+component. Backend receives database and scoped worker/auth secrets; worker never
+receives database credentials or SQL network permission. Provider credentials
+are supplied by the consumer's reviewed host/gateway mechanism, not baked into images.
 
-```hcl
-source  = "dispatchlabs-ai/dispatch/aws"
-version = "0.1.0"
-```
+## Routing, persistence and operation
 
-OpenTofu registry registration remains pending. Terraform and OpenTofu resolve
-that shorthand through their respective default registries; registration in one
-does not register the other. Until OpenTofu registration is complete, use the Git
-source below with OpenTofu; it also works with Terraform without either registry:
+HTTPS listener 443 routes browser Web/API; exact viewer Host/Origin is preserved.
+CloudFront static assets stay private behind OAC, API/SSE responses are uncached.
+Private callback listener 8443 accepts only `/workers` WebSocket upgrades and
+forwards to central port 4321. Worker initiates WSS with a scoped Bearer token;
+there is no worker inbound port and only backend can reach PostgreSQL 5432.
+Secret-free `/health` backs target health checks. TLS terminates at the private
+ALB; its internal SG-restricted target hop uses HTTP. Worker trusts the configured
+public certificate chain (or consumer Node trust configuration).
 
-```hcl
-source = "git::https://github.com/dispatchlabs-ai/terraform-aws-dispatch.git?ref=v0.2.0"
-```
+Worker `/data` is encrypted persistent EFS through a TLS/IAM access point. It
+retains workspace, local native owner metadata and artifact bytes; PostgreSQL
+retains authoritative native records and remote mutation receipts. Back up these
+with original definitions/releases/credentials after stopping owners. Neither EFS
+nor an advisory lock proves an uncertain executor stopped.
 
-For a Git source, omit `version`; the `ref` selects the release. See the
-[v0.2.0 source checks](docs/releases.md#v020-source-release) for tested
-engine/provider versions and qualification limits.
+Backend replacement is **stop-first**: no claimed controller handover. A central
+restart never reassigns retained worker sessions. A worker process crash/disconnect
+never permits timeout takeover; verify its exact old process/task terminated,
+reconcile effects and deliberately retire its PG session offline before replacing.
+Do not run two workers with the same work scope. Existing Fleet fencing remains
+its own contract; this module does not implement fleet scheduling or autoscaling.
 
-## Estimated monthly cost
+Destroy is not a recovery procedure. Persistent DB/EFS/artifact protections remain;
+do not remove data or secrets to make ownership conflicts disappear. Activate only
+after reviewed plans and deployment-specific authorization, TLS, provider, EFS,
+native retry/recovery and model qualification. No live apply is part of this change.
 
-Rates checked **October 14, 2026**. For one activated managed-domain installation
-in **us-east-1**, using ARM64, one shared private ALB, public-IP task egress
-(no NAT), and Aurora averaging 0.5 ACU:
+## Checks and qualification
 
-| Scenario | Monthly USD, before usage/model API charges |
-|---|---:|
-| Always-on backend + launcher, no workers | ~$112 |
-| Same, plus 300 aggregate worker-hours | ~$120 |
-| Same, plus one continuously running worker | ~$133 |
-| All tasks stopped, default 0.5-ACU database retained | ~$71 |
-| All tasks stopped, Aurora successfully auto-paused (opt-in) | ~$27 |
+`make check` uses Terraform **and** OpenTofu validation/mock plans and surviving
+module/static-publication checks. Application Dispatch itself prohibits automated
+tests; module checks do not execute application suites or connect to AWS. Actual
+new Web/service/worker local composition is qualified separately in Dispatch with
+synthetic provider and isolated PostgreSQL. Source checks are not fresh-account,
+production identity, external inference or live AWS installation qualification.
 
-**Budget roughly $120–$140/month for light always-on AWS usage**, excluding LLM
-and tool API bills. These estimates assume 730 hours/month, 20 GB of database data,
-17 secrets and three allocated hosted zones, with no free tiers or discounts.
-Workers cost about **$0.02831/running hour**, including IPv4. Aurora scaling,
-logging, storage and traffic can increase the bill. The small single-AZ RDS
-alternative lowers the always-on/no-worker subtotal to about **$92/month**.
-
-Aurora auto-pause requires `aurora_min_capacity = 0`, all database connections
-closed and supported engine/region settings. Running controllers keep connections
-open. The module initially defaults to zero controllers; retained infrastructure
-still costs money. Whole-installation sleep/wake tooling was removed on October
-16, 2026; the stopped-task rows above are infrastructure cost scenarios.
-
-See the [detailed cost breakdown, assumptions and AWS rate sources](releases/cost-estimate.md)
-for the current topology.
-These are planning estimates, not measured bills or spend ceilings.
-
-## Ownership
-
-Dispatch owns released images and runtime/lifecycle commands. This repository
-owns infrastructure and installation instructions. Your caller repository owns
-account settings, state, domain/hosted-zone authority, secret references and
-deployment receipts. It must
-not copy secret values into Terraform, command arguments, logs or source control.
-Database initialization and activation are explicit operator actions, not hidden
-Terraform provisioners. No customer installation is a dependency of this module.
-
-## Updates
-
-Select compatible new image digests, review a fresh plan, apply and verify
-readiness. Do not rebuild images, regenerate retained secrets or repeat database
-initialization for ordinary image-only updates. Controller-only replacement must
-not retire conversation workers. New worker task definitions affect newly launched
-attempts; existing workers require explicit, confirmed retirement before adoption.
-
-Rolling is the baseline controller policy; explicit stop-first is an intentional
-downtime choice through `service_deployment_mode`. Rolling requires
-handover-capable images and generated peer configuration; it does not relax
-exclusive conversation execution. Fast-development drain budgets may allow brief
-downtime, but uncertain old-executor termination still blocks replacement.
-Measure time-to-serving separately from old-task cleanup. See
-[operations](docs/operations.md) for maintenance and failure boundaries.
+Private task receipts hold exact versions/results. [Changelog](CHANGELOG.md),
+[MIT](LICENSE). Existing historical release/cost documents do not promise a
+published release of this new contract.

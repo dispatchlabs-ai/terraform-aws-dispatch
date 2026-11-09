@@ -1,27 +1,14 @@
 locals {
-  controller_deployment_mode = merge({ backend = "rolling", launcher = "rolling" }, var.service_deployment_mode)
-  mounted_paths              = { data = "/data", tmp = "/tmp", workspace = "/workspace" }
-  mounts                     = [for name, path in local.mounted_paths : { sourceVolume = name, containerPath = path, readOnly = false }]
-  # Fargate bind volumes begin root-owned. This secret-free init container fixes
-  # only volume roots; the application is never run as root.
+  mounted_paths = { data = "/data", tmp = "/tmp", workspace = "/workspace" }
+  mounts        = [for name, path in local.mounted_paths : { sourceVolume = name, containerPath = path, readOnly = false }]
   volume_init = {
-    name                   = "volume-init", image = var.image, essential = false, user = "0:0",
-    entryPoint             = ["/bin/sh", "-c"],
-    command                = ["touch /data/.dispatch-volume-init /tmp/.dispatch-volume-init /workspace/.dispatch-volume-init && chown 65532:65532 /data /tmp /workspace && chmod 0700 /data /workspace && chmod 1777 /tmp"],
-    readonlyRootFilesystem = true, mountPoints = local.mounts,
-    environment            = [], portMappings = [], systemControls = [], volumesFrom = []
-  }
-  runtime = {
-    image                  = var.image, essential = true, user = "65532:65532",
-    readonlyRootFilesystem = true, mountPoints = local.mounts,
-    dependsOn              = [{ containerName = "volume-init", condition = "SUCCESS" }],
-    linuxParameters        = { initProcessEnabled = true, capabilities = { add = [], drop = ["ALL"] } },
-    portMappings           = [], systemControls = [], volumesFrom = [],
-    stopTimeout            = 120
+    name        = "volume-init", image = var.image, essential = false, user = "0:0", entryPoint = ["/bin/sh", "-c"],
+    command     = ["mkdir -p /data/home /data/workspace && chown 65532:65532 /data /data/home /data/workspace /tmp /workspace && chmod 0700 /data /data/home /data/workspace /workspace && chmod 1777 /tmp"],
+    mountPoints = local.mounts, readonlyRootFilesystem = true
   }
 }
 resource "aws_ecs_task_definition" "stable" {
-  for_each                 = var.image == null ? {} : local.generated_services
+  for_each                 = var.image == null ? {} : { backend = local.generated_services.backend }
   family                   = "${var.name}-${each.key}"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
@@ -37,48 +24,26 @@ resource "aws_ecs_task_definition" "stable" {
     for_each = local.mounted_paths
     content { name = volume.key }
   }
-  container_definitions = jsonencode(concat([
-    local.volume_init,
-    merge(local.runtime, {
-      name         = each.key, command = ["dispatch-bootstrap", each.key],
-      environment  = [for name, value in merge(each.value.environment, local.tracing_environment[each.key]) : { name = name, value = value }],
-      secrets      = [for name, arn in each.value.secrets : { name = name, valueFrom = arn }],
-      portMappings = [{ containerPort = each.key == "backend" ? 3001 : 8830, hostPort = each.key == "backend" ? 3001 : 8830, protocol = "tcp" }],
-      logConfiguration = { logDriver = "awslogs", options = {
-        awslogs-group  = aws_cloudwatch_log_group.this[each.key].name,
-        awslogs-region = data.aws_region.current.region, awslogs-stream-prefix = each.key
-      } }
-      }, each.key == "launcher" && local.controller_deployment_mode[each.key] == "rolling" ? {
-      healthCheck = {
-        command  = ["CMD", "node", "-e", "const r=require('node:http').get('http://127.0.0.1:8830/internal/ready',s=>{s.resume();process.exitCode=s.statusCode===200?0:1});r.on('error',()=>{process.exitCode=1});r.setTimeout(4000,()=>r.destroy());"]
-        interval = 5, timeout = 5, retries = 3, startPeriod = 300
-      }
-    } : {})
-  ], local.tracing_containers[each.key]))
+  container_definitions = jsonencode([local.volume_init, {
+    name             = "backend", image = var.image, essential = true, user = "65532:65532", readonlyRootFilesystem = true,
+    command          = ["dispatch-bootstrap", "backend"], mountPoints = local.mounts,
+    dependsOn        = [{ containerName = "volume-init", condition = "SUCCESS" }],
+    linuxParameters  = { initProcessEnabled = true, capabilities = { drop = ["ALL"] } }, stopTimeout = 120,
+    environment      = [for name, value in each.value.environment : { name = name, value = value }],
+    secrets          = [for name, arn in each.value.secrets : { name = name, valueFrom = arn }],
+    portMappings     = [{ containerPort = 3001, protocol = "tcp" }, { containerPort = 4321, protocol = "tcp" }],
+    logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.this[each.key].name, awslogs-region = data.aws_region.current.region, awslogs-stream-prefix = each.key } }
+  }])
   lifecycle {
     precondition {
       condition     = var.application != null
-      error_message = "A controller image requires complete typed application configuration; task-local SQLite fallback is not supported."
-    }
-    precondition {
-      condition     = each.key != "backend" || local.controller_deployment_mode[each.key] != "rolling" || local.backend_alb_enabled
-      error_message = "Rolling backend deployment requires the module ALB readiness check and a certificate."
-    }
-    precondition {
-      condition     = each.key != "backend" || local.controller_deployment_mode[each.key] != "rolling" || local.backend_callback_enabled
-      error_message = "Rolling backend deployment requires managed callback ingress and workers migrated to backend_callback_url with matching CA trust."
-    }
-    precondition {
-      condition     = each.key != "launcher" || local.controller_deployment_mode[each.key] != "rolling" || var.launcher_internal_alb
-      error_message = "Rolling launcher deployment requires the internal ALB and callers migrated to its URL."
+      error_message = "A backend requires central configuration and real authorization."
     }
   }
   tags = local.tags
 }
 resource "aws_ecs_task_definition" "worker" {
-  count = var.image == null ? 0 : 1
-  # Old launchers keep a pinned revision until handover. Do not deregister it.
-  skip_destroy             = local.controller_deployment_mode.launcher == "rolling"
+  count                    = var.image == null ? 0 : 1
   family                   = "${var.name}-worker"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
@@ -90,84 +55,49 @@ resource "aws_ecs_task_definition" "worker" {
     operating_system_family = "LINUX"
     cpu_architecture        = var.cpu_architecture
   }
-  dynamic "volume" {
-    for_each = var.worker_package_installation ? {} : local.mounted_paths
-    content { name = volume.key }
-  }
-  container_definitions = jsonencode(concat(
-    var.worker_package_installation ? [] : [merge(local.volume_init, { image = coalesce(var.worker_image, var.image) })],
-    [merge(local.runtime, {
-      image                  = coalesce(var.worker_image, var.image),
-      user                   = var.worker_package_installation ? "0:0" : "65532:65532",
-      readonlyRootFilesystem = !var.worker_package_installation,
-      mountPoints            = var.worker_package_installation ? [] : local.mounts,
-      dependsOn              = var.worker_package_installation ? [] : local.runtime.dependsOn,
-      linuxParameters        = { initProcessEnabled = true, capabilities = { add = [], drop = var.worker_package_installation ? [] : ["ALL"] } },
-      name                   = "worker", command = ["dispatch-worker"],
-      workingDirectory       = "/workspace",
-      environment            = [for name, value in merge({ DISPATCH_WORKSPACE_DIR = "/workspace" }, local.tracing_environment.worker) : { name = name, value = value }],
-      portMappings           = [{ containerPort = 8831, hostPort = 8831, protocol = "tcp" }],
-      logConfiguration = { logDriver = "awslogs", options = {
-        awslogs-group  = aws_cloudwatch_log_group.this["worker"].name,
-        awslogs-region = data.aws_region.current.region, awslogs-stream-prefix = "worker"
-      } }
-      })
-  ], local.tracing_containers.worker))
-  lifecycle {
-    precondition {
-      condition     = !var.worker_package_installation || var.worker_image != null
-      error_message = "Package installation requires an explicitly selected development worker image."
+  volume {
+    name = "worker-state"
+    efs_volume_configuration {
+      file_system_id     = aws_efs_file_system.worker.id
+      transit_encryption = "ENABLED"
+      authorization_config {
+        access_point_id = aws_efs_access_point.worker.id
+        iam             = "ENABLED"
+      }
     }
   }
-  tags = local.tags
-}
-resource "aws_service_discovery_private_dns_namespace" "this" {
-  name = "${var.name}.internal"
-  vpc  = aws_vpc.this.id
-  tags = local.tags
-}
-resource "aws_service_discovery_service" "stable" {
-  for_each = toset(["backend", "launcher"])
-  name     = each.key
-  dns_config {
-    namespace_id   = aws_service_discovery_private_dns_namespace.this.id
-    routing_policy = "MULTIVALUE"
-    dns_records {
-      ttl  = 10
-      type = "A"
-    }
-  }
-  # An empty block is omitted by the provider's create request, causing
-  # perpetual replacement drift when refreshed. ECS manages custom health.
-  health_check_custom_config {
-    failure_threshold = 1
-  }
-  tags = local.tags
+  volume { name = "tmp" }
+  container_definitions = jsonencode([merge(local.volume_init, { mountPoints = [{ sourceVolume = "worker-state", containerPath = "/data", readOnly = false }, { sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }], command = ["mkdir -p /data/home /data/workspace && chown 65532:65532 /data/home /data/workspace && chmod 1777 /tmp"] }), {
+    dependsOn        = [{ containerName = "volume-init", condition = "SUCCESS" }],
+    name             = "worker", image = coalesce(var.worker_image, var.image), essential = true, user = "65532:65532",
+    command          = ["dispatch-bootstrap", "worker"], readonlyRootFilesystem = true, stopTimeout = 120,
+    mountPoints      = [{ sourceVolume = "worker-state", containerPath = "/data", readOnly = false }, { sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }],
+    linuxParameters  = { initProcessEnabled = true, capabilities = { drop = ["ALL"] } },
+    environment      = [for name, value in local.generated_services.worker.environment : { name = name, value = value }],
+    secrets          = [for name, arn in local.generated_services.worker.secrets : { name = name, valueFrom = arn }],
+    logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.this["worker"].name, awslogs-region = data.aws_region.current.region, awslogs-stream-prefix = "worker" } }
+  }])
+  skip_destroy = true
+  tags         = local.tags
 }
 resource "aws_ecs_service" "stable" {
-  for_each                           = var.image == null ? {} : local.generated_services
-  name                               = each.key
-  cluster                            = aws_ecs_cluster.this.id
-  task_definition                    = aws_ecs_task_definition.stable[each.key].arn
-  desired_count                      = lookup(var.service_desired_counts, each.key, var.desired_count)
-  launch_type                        = "FARGATE"
-  platform_version                   = "1.4.0"
-  deployment_minimum_healthy_percent = local.controller_deployment_mode[each.key] == "rolling" ? 100 : 0
-  deployment_maximum_percent         = local.controller_deployment_mode[each.key] == "rolling" ? 200 : 100
+  for_each        = var.image == null ? {} : { backend = local.generated_services.backend }
+  name            = each.key
+  cluster         = aws_ecs_cluster.this.id
+  task_definition = aws_ecs_task_definition.stable[each.key].arn
+  desired_count   = var.desired_count
+  launch_type     = "FARGATE"
+  # No overlapping central storage owner, no invented handover protocol.
+  deployment_minimum_healthy_percent = 0
+  deployment_maximum_percent         = 100
   enable_execute_command             = false
-  health_check_grace_period_seconds  = (each.key == "backend" && (local.backend_alb_enabled || local.backend_callback_enabled)) || (each.key == "launcher" && var.launcher_internal_alb) ? 600 : 0
-  deployment_circuit_breaker {
-    enable   = true
-    rollback = false
-  }
   network_configuration {
     subnets          = local.task_subnet_ids
     security_groups  = [aws_security_group.tasks[each.key].id]
     assign_public_ip = local.task_assign_public_ip
   }
-  service_registries { registry_arn = aws_service_discovery_service.stable[each.key].arn }
   dynamic "load_balancer" {
-    for_each = each.key == "backend" && local.backend_alb_enabled ? [1] : []
+    for_each = local.backend_alb_enabled ? [1] : []
     content {
       target_group_arn = aws_lb_target_group.backend[0].arn
       container_name   = "backend"
@@ -175,22 +105,14 @@ resource "aws_ecs_service" "stable" {
     }
   }
   dynamic "load_balancer" {
-    for_each = each.key == "launcher" && var.launcher_internal_alb ? [1] : []
-    content {
-      target_group_arn = aws_lb_target_group.launcher[0].arn
-      container_name   = "launcher"
-      container_port   = 8830
-    }
-  }
-  dynamic "load_balancer" {
-    for_each = each.key == "backend" && local.backend_callback_enabled ? [1] : []
+    for_each = local.backend_callback_enabled ? [1] : []
     content {
       target_group_arn = aws_lb_target_group.backend_callback[0].arn
       container_name   = "backend"
-      container_port   = 3001
+      container_port   = 4321
     }
   }
-  depends_on = [aws_lb_listener.https, aws_lb_listener.launcher, aws_lb_listener_rule.backend_callback, aws_service_discovery_instance.backend_callback, aws_iam_role_policy.execution, aws_iam_role_policy.launcher, aws_iam_role_policy.backend, aws_nat_gateway.this, aws_ecs_cluster_capacity_providers.workers]
+  depends_on = [aws_lb_listener.https, aws_lb_listener_rule.backend_callback, aws_iam_role_policy.execution]
   tags       = local.tags
 }
 resource "aws_lb" "this" {
@@ -204,7 +126,7 @@ resource "aws_lb" "this" {
   name                       = var.name
   internal                   = var.internal_alb
   load_balancer_type         = "application"
-  security_groups            = concat([aws_security_group.tasks["alb"].id], local.shared_private_alb ? [aws_security_group.tasks["launcher_alb"].id] : [])
+  security_groups            = [aws_security_group.tasks["alb"].id]
   subnets                    = var.internal_alb ? aws_subnet.private[*].id : aws_subnet.public[*].id
   idle_timeout               = var.idle_timeout_seconds
   drop_invalid_header_fields = true
@@ -214,13 +136,13 @@ resource "aws_lb_target_group" "backend" {
   count                = local.backend_alb_enabled ? 1 : 0
   name                 = "${var.name}-backend"
   port                 = 3001
-  protocol             = "HTTPS"
+  protocol             = "HTTP"
   target_type          = "ip"
   vpc_id               = aws_vpc.this.id
   deregistration_delay = var.deregistration_delay_seconds
   health_check {
-    path     = local.controller_deployment_mode.backend == "rolling" ? "/internal/ready" : var.backend_health_check_path
-    protocol = "HTTPS"
+    path     = "/health"
+    protocol = "HTTP"
     matcher  = "200"
   }
   tags = local.tags
@@ -252,4 +174,10 @@ resource "aws_lb_listener_rule" "deny_internal" {
       message_body = "Not found"
     }
   }
+}
+
+resource "aws_service_discovery_private_dns_namespace" "this" {
+  name = "${var.name}.internal"
+  vpc  = aws_vpc.this.id
+  tags = local.tags
 }

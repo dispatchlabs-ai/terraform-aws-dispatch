@@ -7,6 +7,11 @@ are immutable; corrections ship in a new version.
 
 ## [Unreleased]
 
+- Breaking: replace legacy Web backend/launcher/store/bootstrap configuration with central PostgreSQL service and outbound native workers; require consumer hosted authorization.
+- Reuse VPC/RDS/Aurora/ECS/ECR/CloudFront delivery, restrict SQL to backend, route private worker WebSockets, and retain worker workspace/artifacts on encrypted EFS.
+- Remove retired application operator/launcher jobs and related checks; preserve protected database, private static publication and relevant infrastructure safeguards.
+
+
 ### Changed
 
 - Frontend publication takes a released archive and `--sha256`; remove the unused

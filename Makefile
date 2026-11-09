@@ -3,11 +3,7 @@ TERRAFORM ?= terraform
 
 .PHONY: check check-tofu check-terraform validation-caller
 check: check-tofu check-terraform
-	python3 scripts/test_run_operator.py
 	python3 scripts/test_publish_frontend.py
-	node --check templates/activate.cjs
-	node scripts/test_operator_request.cjs
-	node scripts/test_edge_functions.cjs
 
 validation-caller:
 	python3 scripts/validation-caller.py

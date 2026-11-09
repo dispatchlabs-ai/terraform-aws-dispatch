@@ -10,13 +10,13 @@ import mimetypes
 import os
 from pathlib import Path, PurePosixPath
 import re
-import runpy
 import sys
 import tarfile
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-operator = runpy.run_path(str(HERE / "run-operator.py"))
+import publication
+operator = vars(publication)
 require = operator["require"]
 Error = operator["OperationError"]
 MAX_BYTES = 256 * 1024 * 1024

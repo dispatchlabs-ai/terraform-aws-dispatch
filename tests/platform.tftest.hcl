@@ -102,25 +102,6 @@ run "short_private_access_logs" {
     error_message = "Delivery must be scoped to this account, region and known prefixes."
   }
 }
-run "sanitized_sampled_tracing_contract" {
-  command = plan
-  assert {
-    condition     = local.tracing_environment.backend.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT == "http://127.0.0.1:4318/v1/traces" && local.tracing_environment.worker.OTEL_TRACES_SAMPLER_ARG == "0.1" && !local.tracing_containers.backend[0].essential && local.tracing_containers.backend[0].readonlyRootFilesystem && local.tracing_containers.backend[0].memory == 256
-    error_message = "Tracing must be sampled, loopback-only, bounded and nonessential."
-  }
-  assert {
-    condition     = length(aws_iam_role_policy.tracing) == 3 && toset(jsondecode(aws_iam_role_policy.tracing["worker"].policy).Statement[0].Action) == toset(["xray:PutTraceSegments", "xray:PutTelemetryRecords"])
-    error_message = "Only ordinary task roles receive X-Ray write permissions."
-  }
-}
-run "tracing_opt_out" {
-  command = plan
-  variables { enable_tracing = false }
-  assert {
-    condition     = length(aws_iam_role_policy.tracing) == 0 && length(local.tracing_containers.worker) == 0 && length(local.tracing_environment.backend) == 0
-    error_message = "Tracing opt-out must remove sidecars, endpoint settings and grants."
-  }
-}
 run "aurora_auto_pause" {
   command = plan
   variables { aurora_min_capacity = 0 }
@@ -172,14 +153,4 @@ run "reject_invalid_retention" {
   command = plan
   variables { access_log_retention_days = 0 }
   expect_failures = [var.access_log_retention_days]
-}
-run "reject_unpinned_collector" {
-  command = plan
-  variables { tracing_collector_image = "public.ecr.aws/aws-observability/aws-otel-collector:latest" }
-  expect_failures = [var.tracing_collector_image]
-}
-run "reject_unpinned_worker_collector" {
-  command = plan
-  variables { worker_tracing_collector_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/collector:latest" }
-  expect_failures = [var.worker_tracing_collector_image]
 }

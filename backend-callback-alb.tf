@@ -1,20 +1,20 @@
 # Reuse the private launcher ALB, but isolate worker callbacks from control APIs.
 # The caller supplies ACM certificate material; private keys never enter this module.
 locals {
-  backend_callback_enabled  = var.launcher_internal_alb && (local.managed_domain || var.backend_callback_certificate_arn != null)
+  backend_callback_enabled  = local.backend_alb_enabled && (local.managed_domain || var.backend_callback_certificate_arn != null)
   backend_callback_hostname = local.managed_domain ? "callbacks.${var.domain.name}" : "callbacks.${aws_service_discovery_private_dns_namespace.this.name}"
 }
 resource "aws_lb_target_group" "backend_callback" {
   count                = local.backend_callback_enabled ? 1 : 0
   name                 = "${var.name}-callbacks"
-  port                 = 3001
-  protocol             = "HTTPS"
+  port                 = 4321
+  protocol             = "HTTP"
   target_type          = "ip"
   vpc_id               = aws_vpc.this.id
   deregistration_delay = var.deregistration_delay_seconds
   health_check {
-    path     = "/internal/ready"
-    protocol = "HTTPS"
+    path     = "/health"
+    protocol = "HTTP"
     matcher  = "200"
   }
   tags = local.tags
@@ -40,7 +40,7 @@ resource "aws_lb_listener_rule" "backend_callback" {
   listener_arn = aws_lb_listener.backend_callback[0].arn
   priority     = 1
   condition {
-    path_pattern { values = ["/internal/workers/*"] }
+    path_pattern { values = ["/workers"] }
   }
   action {
     type             = "forward"
