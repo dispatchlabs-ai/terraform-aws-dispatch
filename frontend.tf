@@ -117,6 +117,34 @@ resource "aws_cloudfront_origin_request_policy" "api" {
   headers_config { header_behavior = "allViewer" }
   query_strings_config { query_string_behavior = "all" }
 }
+# HTML is served by S3, so Web's API/server headers cannot protect its document.
+# Match the application boundary on the actual viewer response, overriding S3.
+resource "aws_cloudfront_response_headers_policy" "web" {
+  count = local.managed_domain ? 1 : 0
+  name  = "${var.name}-web-security"
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+      override                = true
+    }
+    content_type_options { override = true }
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+    referrer_policy {
+      referrer_policy = "no-referrer"
+      override        = true
+    }
+  }
+  custom_headers_config {
+    items {
+      header   = "Cross-Origin-Resource-Policy"
+      value    = "same-origin"
+      override = true
+    }
+  }
+}
 resource "aws_cloudfront_distribution" "frontend" {
   count               = local.managed_domain ? 1 : 0
   enabled             = true
@@ -146,37 +174,40 @@ resource "aws_cloudfront_distribution" "frontend" {
     }
   }
   default_cache_behavior {
-    target_origin_id       = "spa"
-    viewer_protocol_policy = "redirect-to-https"
-    allowed_methods        = ["GET", "HEAD", "OPTIONS"]
-    cached_methods         = ["GET", "HEAD"]
-    cache_policy_id        = aws_cloudfront_cache_policy.static[0].id
-    compress               = true
+    target_origin_id           = "spa"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS"]
+    cached_methods             = ["GET", "HEAD"]
+    cache_policy_id            = aws_cloudfront_cache_policy.static[0].id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.web[0].id
+    compress                   = true
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.spa[0].arn
     }
   }
   ordered_cache_behavior {
-    path_pattern           = "/assets/*"
-    target_origin_id       = "assets"
-    viewer_protocol_policy = "redirect-to-https"
-    allowed_methods        = ["GET", "HEAD", "OPTIONS"]
-    cached_methods         = ["GET", "HEAD"]
-    cache_policy_id        = aws_cloudfront_cache_policy.static[0].id
-    compress               = true
+    path_pattern               = "/assets/*"
+    target_origin_id           = "assets"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS"]
+    cached_methods             = ["GET", "HEAD"]
+    cache_policy_id            = aws_cloudfront_cache_policy.static[0].id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.web[0].id
+    compress                   = true
   }
   dynamic "ordered_cache_behavior" {
     for_each = ["/api", "/api/*", "/openapi.yaml"]
     content {
-      path_pattern             = ordered_cache_behavior.value
-      target_origin_id         = "api"
-      viewer_protocol_policy   = "https-only"
-      allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
-      cached_methods           = ["GET", "HEAD"]
-      cache_policy_id          = aws_cloudfront_cache_policy.api[0].id
-      origin_request_policy_id = aws_cloudfront_origin_request_policy.api[0].id
-      compress                 = false
+      path_pattern               = ordered_cache_behavior.value
+      target_origin_id           = "api"
+      viewer_protocol_policy     = "https-only"
+      allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+      cached_methods             = ["GET", "HEAD"]
+      cache_policy_id            = aws_cloudfront_cache_policy.api[0].id
+      origin_request_policy_id   = aws_cloudfront_origin_request_policy.api[0].id
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.web[0].id
+      compress                   = false
       function_association {
         event_type   = "viewer-request"
         function_arn = aws_cloudfront_function.api_request[0].arn

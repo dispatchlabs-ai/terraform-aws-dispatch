@@ -1,4 +1,7 @@
 mock_provider "aws" {
+  mock_resource "aws_cloudfront_response_headers_policy" {
+    defaults = { id = "example-web-security" }
+  }
   mock_resource "aws_acm_certificate" {
     defaults = {
       arn = "arn:aws:acm:us-east-1:123456789012:certificate/example"
@@ -76,6 +79,9 @@ mock_provider "aws" {
 
 mock_provider "aws" {
   alias = "edge"
+  mock_resource "aws_acm_certificate" {
+    defaults = { arn = "arn:aws:acm:us-east-1:123456789012:certificate/example" }
+  }
 }
 variables {
   name               = "dispatch-example"
@@ -118,6 +124,7 @@ run "reject_unknown_task_egress" {
 run "public_images" {
   command = plan
   variables {
+    domain                           = { name = "dispatch.example.com", zone_id = "ZEXAMPLE" }
     certificate_arn                  = "arn:aws:acm:us-east-1:123456789012:certificate/example"
     backend_callback_certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/example"
     image                            = "ghcr.io/dispatchlabs-ai/dispatch@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -143,4 +150,9 @@ run "public_images" {
     condition     = aws_lb_target_group.backend_callback[0].port == 4321 && one(aws_lb_listener_rule.backend_callback[0].condition).path_pattern[0].values == toset(["/workers"]) && aws_efs_file_system.worker.encrypted
     error_message = "Native worker WebSocket ingress and persistent encrypted work state must be retained."
   }
+  assert {
+    condition     = aws_cloudfront_distribution.frontend[0].default_cache_behavior[0].response_headers_policy_id == aws_cloudfront_response_headers_policy.web[0].id && aws_cloudfront_response_headers_policy.web[0].security_headers_config[0].content_security_policy[0].override && strcontains(aws_cloudfront_response_headers_policy.web[0].security_headers_config[0].content_security_policy[0].content_security_policy, "img-src 'self' data:")
+    error_message = "The actual static document must receive Web's remote-image and framing security policy."
+  }
+
 }

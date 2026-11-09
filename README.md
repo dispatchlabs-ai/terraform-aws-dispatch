@@ -93,3 +93,10 @@ production identity, external inference or live AWS installation qualification.
 Private task receipts hold exact versions/results. [Changelog](CHANGELOG.md),
 [MIT](LICENSE). Existing historical release/cost documents do not promise a
 published release of this new contract.
+
+CloudFront applies the Web document CSP/security response-header policy to the
+actual static shell and assets as well as API delivery. Remote Markdown images,
+cross-origin connections and framing are blocked by the document policy, not
+assumed from API headers. Standalone frontend archives include component licenses,
+Apache NOTICE, attribution and the generated bundled-dependency license report;
+the immutable publisher preserves these release-relative paths unchanged.
