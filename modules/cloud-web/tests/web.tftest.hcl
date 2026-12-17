@@ -102,3 +102,11 @@ run "reject_mutable_image" {
   }
   expect_failures = [var.image_digest]
 }
+
+run "reject_unassigned_reader" {
+  command = plan
+  variables {
+    schedule_detail_viewers = ["unassigned@example.org"]
+  }
+  expect_failures = [var.schedule_detail_viewers]
+}

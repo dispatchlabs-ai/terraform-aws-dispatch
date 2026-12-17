@@ -81,6 +81,7 @@ function indexRows(rows, label) {
       id: key(store, id), agent, conversationId: id, session,
       title: id === root && doc?.title ? doc.title : 'Native conversation ' + id,
       source, transport: source, sourceLabel: label, createdAt: doc?.createdAt || '',
+      ...(id === root && typeof doc?.origin?.schedule === 'string' ? {scheduleId:doc.origin.schedule} : {}),
       activity, addressable: false, capabilities,
       ...(owner && (owner !== root || store.includes(':chat:')) ? {parentId: key(store, owner)} : {}),
     };
@@ -192,7 +193,8 @@ export async function history(options, { namespace, label, agents: catalog, sche
     await tick();
     return {closed, stop: async () => stop()};
   }
-  async function schedules(_, query) {
+  async function schedules(user, query) {
+    const details = query && user?.handle && (process.env.WEB_SCHEDULE_VIEWERS || '').split(',').includes(user.handle);
     const {byId} = await current();
     const rows = await pool.withReadSnapshot(async db => (await db.query(`SELECT agent_id, schedule_id,
       next_at, last_run_at, last_status, active_run_key FROM dispatch_cloud.schedules`)).rows);
@@ -206,7 +208,8 @@ export async function history(options, { namespace, label, agents: catalog, sche
           ? i.origin.scheduledAt === at : i.origin.scheduledAt <= at));
       const status = s?.active_run_key ? 'running' : s?.last_status === 'ok' ? 'completed'
         : s?.last_status === 'error' ? 'failed' : 'unknown';
-      return {...d, status: s?.next_at ? 'enabled' : 'paused', nextAt: s?.next_at ?? null,
+      const {definition, ...summary} = d;
+      return {...summary, ...(details && definition ? {definition} : {}), status: s?.next_at ? 'enabled' : 'paused', nextAt: s?.next_at ?? null,
         last: at ? {at, status, ...(run ? {chatId: run.chat.id} : {})} : null};
     });
   }

@@ -21,7 +21,7 @@ For an agent-assisted review, ask “Inspect the cloud-web example against our c
 
 ## Build an agent release
 
-The optional image builder is a development dependency installed from this repository by commit. It is not distributed through the npm registry. In an npm application with a lockfile, install matching Dispatch Web, Runner, Backend and PostgreSQL packages (0.73.1), `@earendil-works/chord` 1.10.0 and `aws-jwt-verify` 5.2.1 as production dependencies. Use Node 24.22.1 or later and Docker with Linux ARM64 build support.
+The optional image builder is a development dependency installed from this repository by commit. It is not distributed through the npm registry. In an npm application with a lockfile, install matching Dispatch Web, Runner, Backend and PostgreSQL packages (0.74.0), `@earendil-works/chord` 1.10.0 and `aws-jwt-verify` 5.2.1 as production dependencies. Use Node 24.22.1 or later and Docker with Linux ARM64 build support.
 
 ```sh
 # Set REV to the reviewed 40-character commit, REPOSITORY to the module's
@@ -35,11 +35,17 @@ docker push "$REPOSITORY:$TAG"
 
 The build invokes the standard Dispatch catalog and agent loader on trusted definitions in `agents/` or the application root. Place `avatar.png`, `avatar.jpg`, `avatar.jpeg` or `avatar.webp` beside the corresponding `agent.md`. No avatar path, individual agent list or schedule list goes into Terraform. Rebuild and roll out the image after changes. Images reflect the deployed release, including for historical sessions. Agents without artwork use the standard initials.
 
-Keep build inputs self-contained. Definitions and skills may execute application code during discovery. Use a trusted builder and keep credentials outside those directories. Only catalog descriptions, IDs, recognized artwork and schedule metadata are exported from the definitions stage. The final container runs as a non-root user on a read-only filesystem. It includes production dependencies, the Web reader and the public CA bundles.
+Keep build inputs self-contained. Definitions and skills may execute application code during discovery. Use a trusted builder and keep credentials outside those directories. Only catalog descriptions, IDs, recognized artwork, schedule metadata and explicitly selected assignments are exported from the definitions stage. The final container runs as a non-root user on a read-only filesystem. It includes production dependencies, the Web reader and the public CA bundles.
+
+## Optional assignment inspection
+
+By default the image contains no prompt or command definitions from schedules. To share one, list its exact agent and schedule IDs in the application’s `package.json`, for example `"dispatchWeb": {"scheduleDetails": {"assistant": ["weekly-review"]}}`. Rebuild with matching Dispatch 0.74.0 packages. Set `schedule_detail_viewers` in the module to a subset of `viewers`. Only these users can retrieve an individual assignment. The schedule list omits definitions for everyone.
+
+Review the actual prompts and command arguments before opting in. They become readable by anyone with access to the private image. Keep secrets out of definitions. Rebuild when definitions change. The displayed assignment is from the deployed image, even when a linked run predates that image.
 
 ## Operations and boundaries
 
-- The companion image targets the Dispatch 0.73.1 Cloud Coordinator store layout. A scoped Node import hook supplies the reader to the released Web server. Keep this binding, database layout and Web release under review on upgrades. The root module for central native workers has a different runtime contract.
+- The companion image targets the Dispatch 0.74.0 Cloud Coordinator store layout. A scoped Node import hook supplies the reader to the released Web server. Keep this binding, database layout and Web release under review on upgrades. The root module for central native workers has a different runtime contract.
 - Session activity reflects committed records, including unfinished tasks. A browser stream refreshes as the store advances. Uncommitted tokens and purged history cannot be reconstructed. Only registered schedules with a matching deployed definition appear in the schedule list.
 - The service validates signed ALB identities and rejects non-GET requests. The user pool has no self-registration. The listener session lasts one hour. Event streams reconnect at least every five minutes. To revoke an individual promptly, remove that address from the service allowlist, roll out the task and revoke Workspace access. To take the endpoint offline remove the listener input, after checking shared listener fallbacks.
 - Release by digest. Retain the previous image and configuration for rollback. The pool has deletion protection. Review state moves and identity, DNS, database and network ownership before adopting an existing installation.

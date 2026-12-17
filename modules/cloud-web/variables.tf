@@ -56,6 +56,15 @@ variable "viewers" {
     error_message = "Provide at least one exact lowercase viewer email address."
   }
 }
+variable "schedule_detail_viewers" {
+  description = "Subset of viewers who may inspect assignments explicitly packaged by the application."
+  type        = set(string)
+  default     = []
+  validation {
+    condition     = length(setsubtract(var.schedule_detail_viewers, var.viewers)) == 0
+    error_message = "Schedule detail access requires an existing viewer."
+  }
+}
 variable "cookie_name" {
   type        = string
   description = "Unique ALB session cookie for this application."

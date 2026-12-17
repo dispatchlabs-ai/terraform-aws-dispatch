@@ -7,6 +7,8 @@ are immutable; corrections ship in a new version.
 
 ## [Unreleased]
 
+- Target Dispatch 0.74.0 in cloud-web. Retain the schedule ID for run history, with separate opt-ins for packaging and viewing schedule details.
+
 - Add an optional cloud-web submodule with an ARM64 image builder for existing Cloud Coordinator installations. It loads agent artwork and schedule metadata from the application at build time and serves read-only session history through a Workspace-authenticated ALB.
 
 - Apply Web document CSP, no-referrer, frame and content-type security headers at CloudFront static delivery.

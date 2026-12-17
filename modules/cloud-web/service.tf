@@ -66,6 +66,8 @@ resource "aws_ecs_task_definition" "web" {
       { name = "COGNITO_CLIENT", value = aws_cognito_user_pool_client.web.id },
       { name = "COGNITO_ISSUER", value = "https://${aws_cognito_user_pool.web.endpoint}" },
       { name = "WEB_VIEWER", value = join(",", sort(tolist(var.viewers))) }
+      ], length(var.schedule_detail_viewers) == 0 ? [] : [
+      { name = "WEB_SCHEDULE_VIEWERS", value = join(",", sort(tolist(var.schedule_detail_viewers))) }
       ], var.installation == null ? [] : [
       { name = "DISPATCH_STORE_NAMESPACE", value = var.installation.namespace },
       { name = "DISPATCH_SOURCE_LABEL", value = var.installation.label }

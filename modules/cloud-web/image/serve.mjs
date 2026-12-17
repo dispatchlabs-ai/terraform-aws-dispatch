@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 process.env.DISPATCH_AUTH_MODULE = new URL('./auth.mjs', import.meta.url).pathname;
 const release = new URL(import.meta.resolve('@dispatch/web/package.json'));
 const main = new URL('./dist/server/server/main.js', release);
-if (JSON.parse(readFileSync(release)).version !== '0.73.1' ||
+if (JSON.parse(readFileSync(release)).version !== '0.74.0' ||
     !process.env.DISPATCH_ORIGIN ||
     process.env.DISPATCH_CENTRAL_CONFIG || process.argv.length !== 2) {
   throw Error('Expected the pinned hosted Dispatch Web reader');
