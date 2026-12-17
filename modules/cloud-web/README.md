@@ -6,7 +6,7 @@ Review retained conversations, scheduled runs and live tool activity in an authe
 
 ## Try it without AWS
 
-From a clean checkout run `make check-cloud-web` with Terraform and OpenTofu (1.12.6 or later, below 2.0). Both tools validate the example with the DNS provider alias and exercise the module with mock AWS providers. No credentials or apply are required.
+From a clean checkout run `make check-cloud-web` with Terraform and OpenTofu (1.12.6 or later, below 2.0). Run `node --test scripts/test_cloud_web_versions.mjs` to verify the reader version guard. Both infrastructure tools validate the example with the DNS provider alias and exercise the module with mock AWS providers. No credentials or apply are required.
 
 For an agent-assisted review, ask “Inspect the cloud-web example against our coordinator, identify missing inputs, and show the proposed plan without applying it.” Keep the state and private inputs in the installation repository.
 
@@ -21,7 +21,7 @@ For an agent-assisted review, ask “Inspect the cloud-web example against our c
 
 ## Build an agent release
 
-The optional image builder is a development dependency installed from this repository by commit. It is not distributed through the npm registry. In an npm application with a lockfile, install matching Dispatch Web, Runner, Backend and PostgreSQL packages (0.74.0), `@earendil-works/chord` 1.10.0 and `aws-jwt-verify` 5.2.1 as production dependencies. Use Node 24.22.1 or later and Docker with Linux ARM64 build support.
+The optional image builder is a development dependency installed from this repository by commit. It is not distributed through the npm registry. In an npm application with a lockfile, install matching Dispatch Web, Runner, Backend and PostgreSQL packages (all 0.74.0, all 0.74.1 or all 0.75.0), `@earendil-works/chord` 1.10.0 and `aws-jwt-verify` 5.2.1 as production dependencies. Use Node 24.22.1 or later and Docker with Linux ARM64 build support.
 
 ```sh
 # Set REV to the reviewed 40-character commit, REPOSITORY to the module's
@@ -39,13 +39,13 @@ Keep build inputs self-contained. Definitions and skills may execute application
 
 ## Optional assignment inspection
 
-By default the image contains no prompt or command definitions from schedules. To share one, list its exact agent and schedule IDs in the application’s `package.json`, for example `"dispatchWeb": {"scheduleDetails": {"assistant": ["weekly-review"]}}`. Rebuild with matching Dispatch 0.74.0 packages. Set `schedule_detail_viewers` in the module to a subset of `viewers`. Only these users can retrieve an individual assignment. The schedule list omits definitions for everyone.
+By default the image contains no prompt or command definitions from schedules. To share one, list its exact agent and schedule IDs in the application’s `package.json`, for example `"dispatchWeb": {"scheduleDetails": {"assistant": ["weekly-review"]}}`. Rebuild with matching Dispatch packages. Set `schedule_detail_viewers` in the module to a subset of `viewers`. Only these users can retrieve an individual assignment. The schedule list omits definitions for everyone.
 
 Review the actual prompts and command arguments before opting in. They become readable by anyone with access to the private image. Keep secrets out of definitions. Rebuild when definitions change. The displayed assignment is from the deployed image, even when a linked run predates that image.
 
 ## Operations and boundaries
 
-- The companion image targets the Dispatch 0.74.0 Cloud Coordinator store layout. A scoped Node import hook supplies the reader to the released Web server. Keep this binding, database layout and Web release under review on upgrades. The root module for central native workers has a different runtime contract.
+- The companion image targets the Cloud Coordinator store layout of those three releases. A scoped Node import hook supplies the reader to the released Web server. Keep this binding, database layout and Web release under review on upgrades. The root module for central native workers has a different runtime contract.
 - Session activity reflects committed records, including unfinished tasks. A browser stream refreshes as the store advances. Uncommitted tokens and purged history cannot be reconstructed. Only registered schedules with a matching deployed definition appear in the schedule list.
 - The service validates signed ALB identities and rejects non-GET requests. The user pool has no self-registration. The listener session lasts one hour. Event streams reconnect at least every five minutes. To revoke an individual promptly, remove that address from the service allowlist, roll out the task and revoke Workspace access. To take the endpoint offline remove the listener input, after checking shared listener fallbacks.
 - Release by digest. Retain the previous image and configuration for rollback. The pool has deletion protection. Review state moves and identity, DNS, database and network ownership before adopting an existing installation.

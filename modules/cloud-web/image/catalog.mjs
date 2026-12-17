@@ -1,3 +1,4 @@
+import { checkReaderVersions } from './versions.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { catalog, loadAgent } from '@dispatch/runner';
 
@@ -30,10 +31,7 @@ export async function webCatalog(root, shared = {}) {
 }
 
 if (import.meta.main) {
-  for (const pkg of ['web', 'runner', 'postgres', 'backend']) {
-    const spec = JSON.parse(await readFile('node_modules/@dispatch/' + pkg + '/package.json'));
-    if (spec.version !== '0.74.0') throw Error('Expected @dispatch/' + pkg + ' 0.74.0');
-  }
+  checkReaderVersions();
   const {dispatchWeb} = JSON.parse(await readFile('package.json', 'utf8'));
   const result = await webCatalog(process.cwd(), dispatchWeb?.scheduleDetails);
   await writeFile(new URL('catalog.json', import.meta.url), JSON.stringify(result));

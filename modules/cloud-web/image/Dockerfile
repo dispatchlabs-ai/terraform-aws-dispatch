@@ -8,7 +8,7 @@ RUN npm ci --omit=dev --no-audit --no-fund
 
 FROM deps AS metadata
 COPY definitions/ ./
-COPY web/catalog.mjs web/
+COPY web/catalog.mjs web/versions.mjs web/
 RUN node web/catalog.mjs
 
 # Runtime needs only Node, its shared libraries, the two CA bundles and the app.
@@ -24,7 +24,7 @@ WORKDIR /app
 COPY --from=deps /tmp/aws-rds-global-bundle.pem /etc/ssl/certs/aws-rds-global-bundle.pem
 COPY --from=deps /app/node_modules node_modules/
 COPY --from=metadata /app/web/catalog.json web/catalog.json
-COPY web/auth.mjs web/history.mjs web/serve.mjs web/
+COPY --chown=1000:1000 --chmod=0400 web/auth.mjs web/history.mjs web/serve.mjs web/versions.mjs web/
 USER 1000:1000
 ENV NODE_ENV=production DATABASE_CA_FILE=/etc/ssl/certs/aws-rds-global-bundle.pem \
     DISPATCH_HOST=0.0.0.0

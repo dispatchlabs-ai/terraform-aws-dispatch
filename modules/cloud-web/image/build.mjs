@@ -21,7 +21,7 @@ try {
   }
   await cp(join(import.meta.dirname,'Dockerfile'),join(context,'Dockerfile'));
   await mkdir(join(context,'web'));
-  for (const file of ['serve.mjs','history.mjs','catalog.mjs','auth.mjs']) {
+  for (const file of ['serve.mjs','history.mjs','catalog.mjs','auth.mjs','versions.mjs']) {
     await cp(join(import.meta.dirname,file),join(context,'web',file));
   }
   execFileSync('docker', ['build','--platform','linux/arm64','-t',destination,context], {stdio:'inherit'});

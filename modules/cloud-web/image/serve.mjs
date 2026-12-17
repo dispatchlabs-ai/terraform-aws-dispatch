@@ -1,12 +1,12 @@
 // Dispatch Web has separate host and central runtimes. Supply the cloud reader
 // only to its entry point, preserving the published HTTP server and UI assets.
 import { registerHooks } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { checkReaderVersions } from './versions.mjs';
 process.env.DISPATCH_AUTH_MODULE = new URL('./auth.mjs', import.meta.url).pathname;
 const release = new URL(import.meta.resolve('@dispatch/web/package.json'));
 const main = new URL('./dist/server/server/main.js', release);
-if (JSON.parse(readFileSync(release)).version !== '0.74.0' ||
-    !process.env.DISPATCH_ORIGIN ||
+checkReaderVersions();
+if (!process.env.DISPATCH_ORIGIN ||
     process.env.DISPATCH_CENTRAL_CONFIG || process.argv.length !== 2) {
   throw Error('Expected the pinned hosted Dispatch Web reader');
 }
