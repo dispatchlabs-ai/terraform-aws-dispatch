@@ -21,7 +21,7 @@ For an agent-assisted review, ask “Inspect the cloud-web example against our c
 
 ## Build an agent release
 
-The optional image builder is a development dependency installed from this repository by commit. It is not distributed through the npm registry. In an npm application with a lockfile, install matching Dispatch Web, Runner, Backend and PostgreSQL packages (all 0.74.0, all 0.74.1 or all 0.75.0), `@earendil-works/chord` 1.10.0 and `aws-jwt-verify` 5.2.1 as production dependencies. Use Node 24.22.1 or later and Docker with Linux ARM64 build support.
+The optional image builder is a development dependency installed from this repository by commit. It is not distributed through the npm registry. In an npm application with a lockfile, install matching Dispatch Web, Runner, Backend and PostgreSQL packages (all 0.74.0, all 0.74.1, all 0.74.2 or all 0.75.0), `@earendil-works/chord` 1.10.0 and `aws-jwt-verify` 5.2.1 as production dependencies. Use Node 24.22.1 or later and Docker with Linux ARM64 build support.
 
 ```sh
 # Set REV to the reviewed 40-character commit, REPOSITORY to the module's
@@ -45,7 +45,7 @@ Review the actual prompts and command arguments before opting in. They become re
 
 ## Operations and boundaries
 
-- The companion image targets the Cloud Coordinator store layout of those three releases. A scoped Node import hook supplies the reader to the released Web server. Keep this binding, database layout and Web release under review on upgrades. The root module for central native workers has a different runtime contract.
+- The companion image targets the Cloud Coordinator store layout of the Dispatch releases listed above. A scoped Node import hook supplies the reader to the released Web server. Keep this binding, database layout and Web release under review on upgrades. The root module for central native workers has a different runtime contract.
 - Session activity reflects committed records, including unfinished tasks. A browser stream refreshes as the store advances. Uncommitted tokens and purged history cannot be reconstructed. Only registered schedules with a matching deployed definition appear in the schedule list.
 - The service validates signed ALB identities and rejects non-GET requests. The user pool has no self-registration. The listener session lasts one hour. Event streams reconnect at least every five minutes. To revoke an individual promptly, remove that address from the service allowlist, roll out the task and revoke Workspace access. To take the endpoint offline remove the listener input, after checking shared listener fallbacks.
 - Release by digest. Retain the previous image and configuration for rollback. The pool has deletion protection. Review state moves and identity, DNS, database and network ownership before adopting an existing installation.

@@ -6,7 +6,7 @@ export function checkReaderVersions() {
   for (const pkg of ['web', 'runner', 'postgres', 'backend']) {
     const {version} = JSON.parse(readFileSync(`node_modules/@dispatch/${pkg}/package.json`, 'utf8'));
     release ??= version;
-    if (version !== release || !['0.74.0', '0.74.1', '0.75.0'].includes(version))
+    if (version !== release || !['0.74.0', '0.74.1', '0.74.2', '0.75.0'].includes(version))
       throw Error(`Unsupported Dispatch reader package: @dispatch/${pkg} ${version}`);
   }
 }
