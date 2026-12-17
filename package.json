@@ -1,0 +1,16 @@
+{
+  "name": "@dispatch/aws-cloud-web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Build a read-only Dispatch Web image from an agent application for the cloud-web AWS submodule",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24.22.1" },
+  "files": ["modules/cloud-web/image"],
+  "bin": { "dispatch-build-cloud-web": "./modules/cloud-web/image/build.mjs" },
+  "exports": {
+    "./catalog": "./modules/cloud-web/image/catalog.mjs",
+    "./auth": "./modules/cloud-web/image/auth.mjs",
+    "./history": "./modules/cloud-web/image/history.mjs"
+  }
+}

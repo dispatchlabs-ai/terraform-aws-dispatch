@@ -7,6 +7,8 @@ are immutable; corrections ship in a new version.
 
 ## [Unreleased]
 
+- Add an optional cloud-web submodule with an ARM64 image builder for existing Cloud Coordinator installations. It loads agent artwork and schedule metadata from the application at build time and serves read-only session history through a Workspace-authenticated ALB.
+
 - Apply Web document CSP, no-referrer, frame and content-type security headers at CloudFront static delivery.
 
 - Breaking: replace legacy Web backend/launcher/store/bootstrap configuration with central PostgreSQL service and outbound native workers; require consumer hosted authorization.

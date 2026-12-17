@@ -1,5 +1,9 @@
 # Dispatch on AWS
 
+**Already running the Dispatch Cloud Coordinator on ECS?** Use the independent [read-only Web module](modules/cloud-web) to review live sessions, scheduled work and history through Google Workspace sign-in. It shares your existing listener, cluster and database. [Example caller](examples/cloud-web/main.tf).
+
+## Central service and native workers
+
 Terraform/OpenTofu infrastructure for the replacement **Web**, shared central
 PostgreSQL service and outbound-connected native workers. Reuses the existing
 VPC, protected RDS/Aurora, ECR, ECS, HTTPS/CloudFront, static delivery and S3 module.
