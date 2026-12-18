@@ -58,7 +58,7 @@ variables {
 run "bootstrap" {
   command = plan
   assert {
-    condition     = length(aws_lb_listener_rule.web) == 0 && length(aws_route53_record.web) == 0 && length(aws_ecs_service.web) == 0 && output.url == null
+    condition     = output.priority == null && length(aws_route53_record.web) == 0 && length(aws_ecs_service.web) == 0 && output.url == null
     error_message = "Do not publish a Web endpoint until the image is available."
   }
 }
@@ -68,15 +68,8 @@ run "workspace_reader" {
     image_digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
   }
   assert {
-    condition = (
-      one(one(aws_lb_listener_rule.web[0].condition).host_header).values == toset([var.hostname]) &&
-      aws_lb_listener_rule.web[0].action[0].type == "authenticate-cognito" &&
-      aws_lb_listener_rule.web[0].action[0].authenticate_cognito[0].on_unauthenticated_request == "authenticate" &&
-      aws_lb_listener_rule.web[0].action[1].type == "forward" &&
-      aws_cognito_user_pool_client.web.supported_identity_providers == toset(["Workspace"]) &&
-      aws_cognito_user_pool_client.web.callback_urls == toset(["https://dispatch.example.org/oauth2/idpresponse"])
-    )
-    error_message = "Only the dedicated host may forward, after Workspace authentication."
+    condition     = output.priority == var.listener.priority && output.viewer_group == "Dispatch Viewers"
+    error_message = "Reader must use the shared authenticated listener with restricted group access."
   }
   assert {
     condition = (

@@ -35,5 +35,7 @@ check-cloud-web:
 	  "$$cli" -chdir="$$dir/examples/cloud-web" validate; \
 	  "$$cli" -chdir="$$dir/modules/cloud-web" init -backend=false -input=false; \
 	  "$$cli" -chdir="$$dir/modules/cloud-web" test; \
+	  "$$cli" -chdir="$$dir/modules/cloud-web/access" init -backend=false -input=false; \
+	  "$$cli" -chdir="$$dir/modules/cloud-web/access" test; \
 	  rm -rf "$$dir"; trap - EXIT; \
 	done

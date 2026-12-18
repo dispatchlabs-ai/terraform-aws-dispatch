@@ -13,41 +13,20 @@ locals {
   enabled = var.listener != null && var.image_digest != null
 }
 
-resource "aws_cognito_user_pool" "web" {
-  name                = var.name
-  user_pool_tier      = "LITE"
-  deletion_protection = "ACTIVE"
-  admin_create_user_config {
-    allow_admin_create_user_only = true
-  }
-  username_configuration {
-    case_sensitive = false
-  }
-  schema {
-    name                = "email"
-    attribute_data_type = "String"
-    mutable             = true
-    required            = true
-    string_attribute_constraints {
-      min_length = 0
-      max_length = 2048
-    }
-  }
-  schema {
-    name                = "access"
-    attribute_data_type = "String"
-    mutable             = true
-    required            = false
-    string_attribute_constraints {
-      min_length = 0
-      max_length = 2048
-    }
-  }
-}
-
-resource "aws_cognito_user_pool_domain" "web" {
-  domain       = var.google.pool_domain
-  user_pool_id = aws_cognito_user_pool.web.id
+module "access" {
+  source           = "./access"
+  name             = var.name
+  hostname         = var.hostname
+  pool_domain      = var.google.pool_domain
+  google           = var.google
+  workspace_domain = try(split("@", sort(tolist(var.viewers))[0])[1], "invalid.example")
+  cookie_name      = var.cookie_name
+  listener = local.enabled ? {
+    arn              = var.listener.arn
+    priority         = var.listener.priority
+    target_group_arn = aws_lb_target_group.web.arn
+  } : null
+  depends_on = [aws_lb_listener_certificate.web]
 }
 
 resource "aws_acm_certificate" "web" {

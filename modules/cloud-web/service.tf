@@ -63,8 +63,9 @@ resource "aws_ecs_task_definition" "web" {
       { name = "DATABASE_HOST", value = var.database.host },
       { name = "DATABASE_NAME", value = var.database.name },
       { name = "ALB_ARN", value = var.listener.alb_arn },
-      { name = "COGNITO_CLIENT", value = aws_cognito_user_pool_client.web.id },
-      { name = "COGNITO_ISSUER", value = "https://${aws_cognito_user_pool.web.endpoint}" },
+      { name = "COGNITO_CLIENT", value = module.access.client_id },
+      { name = "COGNITO_ISSUER", value = module.access.issuer },
+      { name = "WEB_VIEWER_GROUP", value = var.google.viewer_group },
       { name = "WEB_VIEWER", value = join(",", sort(tolist(var.viewers))) }
       ], length(var.schedule_detail_viewers) == 0 ? [] : [
       { name = "WEB_SCHEDULE_VIEWERS", value = join(",", sort(tolist(var.schedule_detail_viewers))) }
@@ -106,7 +107,7 @@ resource "aws_ecs_service" "web" {
     container_port   = 4319
   }
   depends_on = [
-    aws_iam_role_policy.web_execution, aws_lb_listener_rule.web,
+    aws_iam_role_policy.web_execution, module.access,
     aws_vpc_security_group_ingress_rule.web_to_database,
     aws_vpc_security_group_egress_rule.web_to_database,
     aws_vpc_security_group_egress_rule.web_to_https

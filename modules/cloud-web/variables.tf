@@ -39,13 +39,14 @@ variable "google" {
   description = "Google Workspace SAML settings and public PEM certificate. The pool domain is a regional Cognito domain prefix."
   type = object({
     pool_domain         = string
+    viewer_group        = optional(string, "Dispatch Viewers")
     idp_id              = string
     provider_name       = optional(string, "Workspace")
     signing_certificate = string
   })
   validation {
-    condition     = can(regex("^[a-zA-Z0-9_-]+$", var.google.idp_id)) && can(regex("(?s)^-----BEGIN CERTIFICATE-----[a-zA-Z0-9+/=\\s]+-----END CERTIFICATE-----$", trimspace(var.google.signing_certificate)))
-    error_message = "Supply the Google IdP ID and a single public signing certificate in PEM format."
+    condition     = can(regex("^[^,\\[\\]*]+$", trimspace(var.google.viewer_group))) && can(regex("^[a-zA-Z0-9_-]+$", var.google.idp_id)) && can(regex("(?s)^-----BEGIN CERTIFICATE-----[a-zA-Z0-9+/=\\s]+-----END CERTIFICATE-----$", trimspace(var.google.signing_certificate)))
+    error_message = "Supply the Google IdP ID and a single public signing certificate in PEM format. Use the exact Workspace viewer group name."
   }
 }
 variable "viewers" {
