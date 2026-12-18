@@ -22,11 +22,11 @@ test('cloud-web accepts reviewed sets and rejects mixed or unreviewed packages',
       `import { checkReaderVersions } from ${JSON.stringify(guard.href)}; checkReaderVersions()`],
       {cwd:root,encoding:'utf8'});
   }
-  for (const version of ['0.74.0','0.74.1','0.74.2','0.74.3','0.75.0','0.76.1','0.77.1','0.78.0','0.79.0']) {
+  for (const version of ['0.74.0','0.74.1','0.74.2','0.74.3','0.75.0','0.76.1','0.77.1','0.78.0','0.79.0','0.80.1']) {
     const result = check(version);
     assert.equal(result.status, 0, result.stderr);
   }
-  for (const result of [check('0.74.2','0.74.1'),check('0.74.3','0.74.2'),check('0.74.4'),check('0.75.0','0.74.1'),check('0.75.1'),check('0.76.1','0.75.0'),check('0.76.0'),check('0.76.2'),check('0.77.1','0.76.1'),check('0.78.0','0.77.1'),check('0.77.2'),check('0.78.1'),check('0.79.0','0.78.0'),check('0.79.1'),check('0.74.1-rc')]) {
+  for (const result of [check('0.74.2','0.74.1'),check('0.74.3','0.74.2'),check('0.74.4'),check('0.75.0','0.74.1'),check('0.75.1'),check('0.76.1','0.75.0'),check('0.76.0'),check('0.76.2'),check('0.77.1','0.76.1'),check('0.78.0','0.77.1'),check('0.77.2'),check('0.78.1'),check('0.79.0','0.78.0'),check('0.79.1'),check('0.80.1','0.79.0'),check('0.80.2'),check('0.74.1-rc')]) {
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Unsupported Dispatch reader package/);
   }
