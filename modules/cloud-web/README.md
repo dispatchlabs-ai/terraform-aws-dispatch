@@ -23,7 +23,7 @@ For an agent-assisted review, ask “Inspect the cloud-web example against our c
 
 ## Build an agent release
 
-The optional image builder is a development dependency installed from this repository by commit. It is not distributed through the npm registry. In an npm application with a lockfile, install matching Dispatch Web, Runner, Backend and PostgreSQL packages (all 0.74.0, all 0.74.1, all 0.74.2, all 0.74.3, all 0.75.0, all 0.76.1, all 0.77.1, all 0.78.0, all 0.79.0 or all 0.80.1), `@earendil-works/chord` 1.10.0 and `aws-jwt-verify` 5.2.1 as production dependencies. Use Node 24.22.1 or later and Docker with Linux ARM64 build support.
+The optional image builder is a development dependency installed from this repository by commit. It is not distributed through the npm registry. In an npm application with a lockfile, install matching Dispatch Web, Runner, Backend and PostgreSQL packages (all 0.74.0, all 0.74.1, all 0.74.2, all 0.74.3, all 0.75.0, all 0.76.1, all 0.77.1, all 0.78.0, all 0.79.0, all 0.80.1 or all 0.80.2), `@earendil-works/chord` 1.10.0 and `aws-jwt-verify` 5.2.1 as production dependencies. Use Node 24.22.1 or later and Docker with Linux ARM64 build support.
 
 ```sh
 # Set REV to the reviewed 40-character commit, REPOSITORY to the module's

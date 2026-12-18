@@ -9,7 +9,7 @@ are immutable; corrections ship in a new version.
 
 - Share the Google Workspace, Cognito and ALB sign-in module between standalone usage sites and the private reader. Upgrading the reader requires a restricted Workspace group mapped to the SAML groups attribute before deploying the new image.
 
-- Accept matching Dispatch 0.74.0, 0.74.1, 0.74.2, 0.74.3, 0.75.0, 0.76.1, 0.77.1, 0.78.0, 0.79.0 or 0.80.1 packages in cloud-web at build and startup. Keep the non-root reader able to load its modules when built with a private umask. Retain the schedule ID for run history, with separate opt-ins for packaging and viewing schedule details.
+- Accept matching Dispatch 0.74.0, 0.74.1, 0.74.2, 0.74.3, 0.75.0, 0.76.1, 0.77.1, 0.78.0, 0.79.0, 0.80.1 or 0.80.2 packages in cloud-web at build and startup. Keep the non-root reader able to load its modules when built with a private umask. Retain the schedule ID for run history, with separate opt-ins for packaging and viewing schedule details.
 
 - Add an optional cloud-web submodule with an ARM64 image builder for existing Cloud Coordinator installations. It loads agent artwork and schedule metadata from the application at build time and serves read-only session history through a Workspace-authenticated ALB.
 
